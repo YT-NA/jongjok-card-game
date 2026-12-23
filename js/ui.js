@@ -77,6 +77,30 @@ function banner(text) {
   b.classList.add('show');
 }
 
+// ───────────── 그림 ─────────────
+// 카드·영웅·능력 그림(img/art/이름.webp). 그림이 없거나 못 받으면 옛 이모지가 대신 나온다.
+const ART_V = '20261223';
+function artImg(name, emoji) {
+  return `<img class="art-img" src="img/art/${name}.webp?v=${ART_V}" alt="${emoji || ''}" draggable="false" onerror="this.outerHTML='<span class=&quot;art-emo&quot;>'+this.alt+'</span>'">`;
+}
+// 이펙트 그림 한 장을 대상 위에 잠깐 띄움 (img/fx/이름.webp)
+function sprite(rect, name, o = {}) {
+  if (!rect) return;
+  const d = document.createElement('img');
+  d.className = 'fx-sprite ' + (o.cls || '');
+  d.src = `img/fx/${name}.webp?v=${ART_V}`;
+  d.onerror = () => d.remove();
+  const size = Math.max(rect.width, rect.height, 40) * (o.scale || 1.5);
+  d.style.cssText = `left:${rect.left + rect.width / 2}px;top:${rect.top + rect.height / 2}px;width:${size}px;height:${size}px;${o.filter ? 'filter:' + o.filter + ';' : ''}`;
+  $('#fx').appendChild(d);
+  const dur = o.ms || 550, rot = o.rot || 0;
+  const kf = o.rise
+    ? [{ opacity: 0, transform: 'translate(-50%,-30%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: .25 }, { opacity: 0, transform: 'translate(-50%,-85%) scale(1.05)' }]
+    : [{ opacity: 0, transform: `translate(-50%,-50%) scale(.35) rotate(${rot - 20}deg)` }, { opacity: 1, transform: `translate(-50%,-50%) scale(1) rotate(${rot}deg)`, offset: .3 }, { opacity: 0, transform: `translate(-50%,-50%) scale(1.25) rotate(${rot}deg)` }];
+  d.animate(kf, { duration: dur, easing: 'ease-out', fill: 'forwards' }).onfinish = () => d.remove();
+}
+const POISON_TINT = { rot: '', nerve: 'hue-rotate(160deg)', acid: 'hue-rotate(-80deg) saturate(1.4)' };
+
 // ───────────── 카드 HTML ─────────────
 function cardHTML(id, o = {}) {
   const c = CARDS[id], r = raceOf(id);
@@ -84,7 +108,7 @@ function cardHTML(id, o = {}) {
   return `<div class="card ${c.type} ${c.look || ''} ${o.cls || ''}" ${o.attrs || ''} style="--rc:${r.color};${o.style || ''}">
     <div class="c-cost">${c.cost}</div>
     ${c.look === 'magazine' ? '<div class="mag-issue">특집호</div>' : ''}
-    <div class="c-art">${c.emoji}${c.emoji2 ? `<span class="art-sub">${c.emoji2}</span>` : ''}</div>
+    <div class="c-art">${artImg(c.id, c.emoji)}</div>
     <div class="c-name">${c.name}</div>
     <div class="c-text"><div>${cardText(c)}</div></div>
     <div class="c-type">${r.name} · ${typeLabel}${c.token ? ' (토큰)' : ''}</div>
@@ -106,7 +130,7 @@ function pairStatus(p, pr) {
 // 전장에 떨어진 고기 (적이 공격·지정 불가, 턴 끝에 돼지가 먹음)
 function meatUnitHTML(m) {
   const c = CARDS[m.id];
-  return `<div class="minion meat-unit" data-ref="m${m.uid}"><div class="meat-plate">${c.emoji}</div><div class="cave-tag">${c.name}</div></div>`;
+  return `<div class="minion meat-unit" data-ref="m${m.uid}"><div class="meat-plate">${artImg(c.id, c.emoji)}</div><div class="cave-tag">${c.name}</div></div>`;
 }
 
 // 전장에 놓인 호랑이 동굴 (적이 공격·지정 불가)
@@ -117,7 +141,7 @@ function caveUnitHTML(m, owner) {
     return `<div class="cave-row">${CARDS[pr.tiger.id].emoji}❤${CARDS[pr.captive.id].emoji} <span>${st.short}</span></div>`;
   }).join('');
   return `<div class="minion cave-unit" data-ref="m${m.uid}">
-    <div class="cave-mouth">🕳️</div>
+    <div class="cave-mouth">${artImg('t_cave', '🕳️')}</div>
     <div class="cave-list">${rows}</div>
     <div class="cave-tag">동굴</div>
   </div>`;
@@ -150,7 +174,7 @@ function minionHTML(m, owner) {
   const atkCls = m.atk > c.atk ? 'buffed' : m.atk < c.atk ? 'debuffed' : '';
   const hpCls = m.hp < m.maxHp ? 'hurt' : m.maxHp > c.hp ? 'buffed' : '';
   return `<div class="${cls.join(' ')}" data-ref="m${m.uid}" style="--rc:${r.color}">
-    <div class="m-art">${c.emoji}${c.emoji2 ? `<span class="art-sub">${c.emoji2}</span>` : ''}</div>
+    <div class="m-art">${artImg(c.id, c.emoji)}</div>
     <div class="m-badges">${badges.join('')}</div>
     ${sleeping ? '<div class="sleep">💤</div>' : ''}
     <div class="m-atk ${atkCls}">${m.atk}</div>
@@ -167,12 +191,12 @@ function heroZoneHTML(p, isMe) {
   return `<div class="hz-inner">
     <div class="hero-info"><div class="hero-name">${esc(p.name)}</div><div class="hero-race">${r.name} · 손패 ${p.hand.length}</div>${caveHTML(p)}${owlTimeHTML(p)}${Object.keys(p.poisons || {}).length ? '<div class="hero-poison">감염 ' + poisonBadges(p.poisons) + '</div>' : ''}</div>
     <div class="hero${tgt}" data-ref="h${p.idx}" style="--rc:${r.color}">
-      <div class="portrait">${r.hero}</div>
+      <div class="portrait">${artImg('hero_' + p.race, r.hero)}</div>
       <div class="hero-hp ${p.hp < p.maxHp ? 'hurt' : ''}">${p.hp}</div>
     </div>
     <div class="hpower ${usable ? 'usable' : ''} ${p.heroPowerUsed ? 'used' : ''} ${isMe && App.pending && App.pending.kind === 'hero' ? 'active' : ''}"
       ${isMe ? 'data-hpower="1"' : ''} data-hpinfo="${p.race}">
-      <span>${hp.emoji}</span><span class="hp-cost">${hp.cost}</span>
+      <span class="hp-art">${artImg('hp_' + p.race, hp.emoji)}</span><span class="hp-cost">${hp.cost}</span>
     </div>
     <div class="mana-box"><div class="mana-num">💎 ${p.mana} / ${p.maxMana}</div><div class="crystals">${crystals}</div></div>
   </div>`;
@@ -324,7 +348,7 @@ function impactBurst(x, y, st) {
       { duration: 420 + Math.random() * 200, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
     setTimeout(() => sp.remove(), 650);
   }
-  floatText({ left: x, top: y, width: 0, height: 0 }, st.big ? '💥' : '✸', 'spark');
+  sprite({ left: x, top: y, width: 60, height: 60 }, st.big ? 'fx_boom' : 'fx_hit', { scale: st.big ? 2.6 : 1.5, ms: st.big ? 600 : 380, rot: Math.random() * 90 });
   if (st.big) $('#game').animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-5px,3px)' }, { transform: 'translate(4px,-3px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
 }
 function fireProjectile(from, to, prev) {
@@ -608,7 +632,7 @@ function clashSpark(from, to) {
   const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
   const x = rb.left + rb.width / 2 - (rb.left + rb.width / 2 - (ra.left + ra.width / 2)) * .2;
   const y = rb.top + rb.height / 2 - (rb.top + rb.height / 2 - (ra.top + ra.height / 2)) * .2;
-  floatText({ left: x, top: y, width: 0, height: 0 }, '⚔️', 'spark');
+  sprite({ left: x, top: y, width: rb.width, height: rb.height }, 'fx_slash', { scale: 1.3, ms: 420, rot: Math.random() * 60 - 30 });
 }
 function later(fn, ms) { if (ms) setTimeout(fn, ms); else fn(); }
 
@@ -648,21 +672,23 @@ function playEvents(evs, prev) {
       case 'rage': toast('👰💔 신부가 쓰러졌다! 호랑이들이 미쳐 날뛴다!', 2400); break;
       case 'dmg': later(() => {
         const counter = atk && e.ref === atk.from;
+        if (!atk) sprite(rectOf(e.ref, prev), 'fx_hit', { scale: 1.2, ms: 380, rot: Math.random() * 90 });
         floatText(rectOf(e.ref, prev), (counter ? '반격 -' : '-') + e.n, 'dmg');
         shake(e.ref);
       }, sd != null ? sd : hitDelay(e.ref)); break;
-      case 'heal': later(() => floatText(rectOf(e.ref, prev), '+' + e.n, 'heal'), sd != null ? sd : d); break;
-      case 'shield': later(() => floatText(rectOf(e.ref, prev), '보호막!', 'info'), sd != null ? sd : hitDelay(e.ref)); break;
-      case 'death': later(() => floatText(rectOf(e.ref, prev), '💥', 'boom'), sd != null ? sd : atk ? DEATH_AT : 300); break;
+      case 'heal': later(() => { sprite(rectOf(e.ref, prev), 'fx_heal', { rise: true, ms: 800 }); floatText(rectOf(e.ref, prev), '+' + e.n, 'heal'); }, sd != null ? sd : d); break;
+      case 'shield': later(() => { sprite(rectOf(e.ref, prev), 'fx_shield', { scale: 1.7, ms: 650 }); floatText(rectOf(e.ref, prev), '보호막!', 'info'); }, sd != null ? sd : hitDelay(e.ref)); break;
+      case 'death': later(() => sprite(rectOf(e.ref, prev), 'fx_poof', { scale: 1.9, ms: 700 }), sd != null ? sd : atk ? DEATH_AT : 300); break;
       case 'assemble': playAssemble(e, prev); break;
       case 'upgrade': playUpgrade(e, prev); break;
-      case 'poison': floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + (e.adv ? ' 상급 ' : ' ') + POISON_INFO[e.kind].name, 'info'); break;
-      case 'poisonTick': later(() => floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + ' -' + e.n, 'dmg'), POISON_KINDS.indexOf(e.kind) * 250); break;
+      case 'poison': sprite(rectOf(e.ref, prev), 'fx_poison', { scale: 1.6, ms: 800, filter: POISON_TINT[e.kind] }); floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + (e.adv ? ' 상급 ' : ' ') + POISON_INFO[e.kind].name, 'info'); break;
+      case 'poisonTick': later(() => { sprite(rectOf(e.ref, prev), 'fx_poison', { scale: 1.3, ms: 600, filter: POISON_TINT[e.kind] }); floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + ' -' + e.n, 'dmg'); }, POISON_KINDS.indexOf(e.kind) * 250); break;
       case 'mutate': later(() => floatText(rectOf(e.ref, prev), '🧬 +' + e.n + '/+' + e.n, 'heal'), POISON_KINDS.indexOf(e.kind) * 250); break;
       case 'immune': floatText(rectOf(e.ref, prev), '🧚 감염 내성', 'heal'); break;
-      case 'freeze': floatText(rectOf(e.ref, prev), '❄ 빙결', 'info'); break;
-      case 'buff': floatText(rectOf(e.ref, prev), '▲', 'heal'); break;
-      case 'grow': floatText(rectOf(e.ref, prev), '🌱 성장!', 'heal'); break;
+      case 'freeze': sprite(rectOf(e.ref, prev), 'fx_freeze', { scale: 1.7, ms: 750 }); floatText(rectOf(e.ref, prev), '❄ 빙결', 'info'); break;
+      case 'summon': later(() => sprite(rectOf(e.ref, prev), 'fx_summon', { scale: 1.7, ms: 520 }), 40); break;
+      case 'buff': sprite(rectOf(e.ref, prev), 'fx_buff', { rise: true, ms: 800 }); break;
+      case 'grow': sprite(rectOf(e.ref, prev), 'fx_buff', { rise: true, ms: 800 }); floatText(rectOf(e.ref, prev), '🌱 성장!', 'heal'); break;
       case 'weather': banner(`${WEATHER_INFO[e.id].icon} ${WEATHER_INFO[e.id].name}!`); break;
       case 'weatherEnd': toast('🌤️ 날씨가 개었습니다', 1500); break;
       case 'gainKw': floatText(rectOf(e.ref, prev), e.label, 'heal'); break;
@@ -689,9 +715,10 @@ function playEvents(evs, prev) {
         later(() => { floatText(rectOf(e.tiger, prev), '💒 결혼!', 'heal'); floatText(rectOf(e.spouse, prev), '💍', 'heal'); }, 200);
         toast(`💒 [${CARDS[e.captiveId].name}]이(가) 사람이 되어 [${CARDS[e.tigerId].name}]와(과) 결혼! 👰 신부 버프: ${e.buff || ''}`, 3400);
         break;
-      case 'debuff': floatText(rectOf(e.ref, prev), '▼', 'dmg'); break;
+      case 'debuff': sprite(rectOf(e.ref, prev), 'fx_debuff', { rise: true, ms: 800 }); break;
       case 'steal': toast(`🧠 [${CARDS[getChar(s, e.ref)?.m?.id]?.name || '소환물'}]을(를) 빼앗았습니다!`); break;
       case 'play':
+        if (CARDS[e.id].type === 'spell') sprite(rectOf('h' + e.pi, prev), 'fx_magic', { scale: 1.9, ms: 700 });
         if (e.pi !== App.me || App.mode === 'ai' && e.pi === 1) showPlayed(e.id, e.pi);
         break;
       case 'moonFlip':
@@ -919,7 +946,7 @@ $('#game').addEventListener('mouseover', e => {
   const hpEl = e.target.closest('[data-hpinfo]');
   if (hpEl) {
     const hp = RACES[hpEl.dataset.hpinfo].heroPower;
-    pv.innerHTML = `<div class="card spell" style="--rc:${RACES[hpEl.dataset.hpinfo].color}"><div class="c-cost">${hp.cost}</div><div class="c-art">${hp.emoji}</div><div class="c-name">${hp.name}</div><div class="c-text"><div>${hp.text}</div></div><div class="c-type">영웅 능력 (턴마다 1번)</div></div>`;
+    pv.innerHTML = `<div class="card spell" style="--rc:${RACES[hpEl.dataset.hpinfo].color}"><div class="c-cost">${hp.cost}</div><div class="c-art">${artImg('hp_' + hpEl.dataset.hpinfo, hp.emoji)}</div><div class="c-name">${hp.name}</div><div class="c-text"><div>${hp.text}</div></div><div class="c-type">영웅 능력 (턴마다 1번)</div></div>`;
     return;
   }
   pv.innerHTML = '';
@@ -1152,7 +1179,7 @@ function drawRacePick(opts = {}) {
     else if (isMine) btn = `<div class="mine-label">✔ 내 종족</div>`;
     else if (opts.locked) btn = '';
     return `<div class="race-card ${who ? 'taken' : ''} ${isMine ? 'mine' : ''}" style="--rc:${r.color}" data-race="${r.id}">
-      <div class="race-emoji">${r.hero}</div>
+      <div class="race-emoji">${artImg('hero_' + r.id, r.hero)}</div>
       <div class="race-name">${r.name}</div>
       <div class="race-desc">${r.desc}</div>
       <div class="race-style">${r.style}</div>
