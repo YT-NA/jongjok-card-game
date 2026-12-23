@@ -39,6 +39,7 @@ function goFullscreen(silent) {
 
 function show(id) {
   document.body.classList.toggle('in-game', id === 'game');
+  Snd.bgm(id === 'game' ? 'battle' : 'menu');
   ['menu', 'raceSelect', 'lobby', 'game'].forEach(x => $('#' + x).classList.toggle('hidden', x !== id));
 }
 
@@ -79,7 +80,7 @@ function banner(text) {
 
 // ───────────── 그림 ─────────────
 // 카드·영웅·능력 그림(img/art/이름.webp). 그림이 없거나 못 받으면 옛 이모지가 대신 나온다.
-const ART_V = '20261223';
+const ART_V = '20261224';
 function artImg(name, emoji) {
   return `<img class="art-img" src="img/art/${name}.webp?v=${ART_V}" alt="${emoji || ''}" draggable="false" onerror="this.outerHTML='<span class=&quot;art-emo&quot;>'+this.alt+'</span>'">`;
 }
@@ -635,6 +636,13 @@ function clashSpark(from, to) {
   sprite({ left: x, top: y, width: rb.width, height: rb.height }, 'fx_slash', { scale: 1.3, ms: 420, rot: Math.random() * 60 - 30 });
 }
 function later(fn, ms) { if (ms) setTimeout(fn, ms); else fn(); }
+// 마법 카드별 맞는 그림, 사건별 효과음
+const SPELL_FX = { k_bolt: 'fx_fire', k_chain: 'fx_bolt', o_starbolt: 'fx_star', o_cosmic: 'fx_star', o_eclipse: 'fx_star', o_blackhole: 'fx_star' };
+const FX_SND = { fx_fire: 'fire', fx_bolt: 'bolt', fx_star: 'freeze', fx_hit: 'hit' };
+const EV_SND = { assemble: 'hammer', upgrade: 'hammer', poison: 'poison', freeze: 'freeze', buff: 'buff', grow: 'buff',
+  weather: 'weather', herbEat: 'eat', eat: 'eat', devour: 'eat', herb: 'herb', abduct: 'abduct', wedding: 'wedding', debuff: 'debuff',
+  moonFlip: 'moon', rage: 'roar', burn: 'fire', fatigue: 'hit', discard: 'debuff', bounce: 'pick', steal: 'magic', gainKw: 'buff',
+  scramble: 'debuff', feedGrow: 'buff', tutor: 'draw', mutate: 'buff', immune: 'shield' };
 
 function playEvents(evs, prev) {
   const s = App.state;
@@ -648,6 +656,7 @@ function playEvents(evs, prev) {
   for (const e of evs) {
     if (e.type === 'shoot' || e.type === 'shootAll' || e.type === 'rampage') {
       const at = shotIdx++ * SHOT_GAP;
+      Snd.play(e.type === 'shoot' ? 'shoot' : e.type === 'rampage' ? 'roar' : 'fire', at);
       if (e.type === 'shoot') later(() => fireProjectile(e.from, e.to, prev), at);
       else if (e.type === 'rampage') later(() => { floatText(rectOf(e.from, prev), '🐯 분노!', 'dmg'); lunge(e.from, e.to); }, at);
       else later(() => flameBurst(e.from, e.pi, prev), at);
@@ -658,6 +667,7 @@ function playEvents(evs, prev) {
   // 죽은 소환물은 연출 끝날 때까지 유령으로 남김
   evs.filter(e => e.type === 'death').forEach(e => makeGhost(e.ref, prev, atk ? DEATH_AT + 150 : Math.max(450, lastShot + 500)));
   if (atk) {
+    Snd.play('attack'); Snd.play('slash', HIT_AT - 20);
     lunge(atk.from, atk.to);
     later(() => clashSpark(atk.from, atk.to), HIT_AT - 20);
     if (atk.to[0] === 'm' && evs.some(e => (e.type === 'dmg' || e.type === 'shield') && e.ref === atk.from)) {
@@ -665,28 +675,34 @@ function playEvents(evs, prev) {
     }
   }
   const hitDelay = ref => !atk ? 0 : (ref === atk.from ? COUNTER_AT : HIT_AT);
+  const spellEv = evs.find(e => e.type === 'play' && SPELL_FX[e.id]);
+  const powerEv = evs.find(e => e.type === 'heropower');
+  const hitFx = spellEv ? SPELL_FX[spellEv.id] : (powerEv && s.players[powerEv.pi].race === 'kobold') ? 'fx_fire' : 'fx_hit';
   for (const e of evs) {
     const sd = delayOf.get(e);
+    if (EV_SND[e.type]) Snd.play(EV_SND[e.type], sd || 0);
     switch (e.type) {
       case 'attack': case 'shoot': case 'shootAll': case 'rampage': break;
       case 'rage': toast('👰💔 신부가 쓰러졌다! 호랑이들이 미쳐 날뛴다!', 2400); break;
       case 'dmg': later(() => {
         const counter = atk && e.ref === atk.from;
-        if (!atk) sprite(rectOf(e.ref, prev), 'fx_hit', { scale: 1.2, ms: 380, rot: Math.random() * 90 });
+        if (!atk && hitFx !== 'fx_hit' && sd == null) sprite(rectOf(e.ref, prev), hitFx, { scale: 1.9, ms: 560 });
+        else if (!atk) sprite(rectOf(e.ref, prev), 'fx_hit', { scale: 1.2, ms: 380, rot: Math.random() * 90 });
+        Snd.play(!atk && sd == null ? FX_SND[hitFx] : 'hit');
         floatText(rectOf(e.ref, prev), (counter ? '반격 -' : '-') + e.n, 'dmg');
         shake(e.ref);
       }, sd != null ? sd : hitDelay(e.ref)); break;
-      case 'heal': later(() => { sprite(rectOf(e.ref, prev), 'fx_heal', { rise: true, ms: 800 }); floatText(rectOf(e.ref, prev), '+' + e.n, 'heal'); }, sd != null ? sd : d); break;
-      case 'shield': later(() => { sprite(rectOf(e.ref, prev), 'fx_shield', { scale: 1.7, ms: 650 }); floatText(rectOf(e.ref, prev), '보호막!', 'info'); }, sd != null ? sd : hitDelay(e.ref)); break;
-      case 'death': later(() => sprite(rectOf(e.ref, prev), 'fx_poof', { scale: 1.9, ms: 700 }), sd != null ? sd : atk ? DEATH_AT : 300); break;
+      case 'heal': later(() => { Snd.play('heal'); sprite(rectOf(e.ref, prev), 'fx_heal', { rise: true, ms: 800 }); floatText(rectOf(e.ref, prev), '+' + e.n, 'heal'); }, sd != null ? sd : d); break;
+      case 'shield': later(() => { Snd.play('shield'); sprite(rectOf(e.ref, prev), 'fx_shield', { scale: 1.7, ms: 650 }); floatText(rectOf(e.ref, prev), '보호막!', 'info'); }, sd != null ? sd : hitDelay(e.ref)); break;
+      case 'death': later(() => { Snd.play('death'); sprite(rectOf(e.ref, prev), 'fx_poof', { scale: 1.9, ms: 700 }); }, sd != null ? sd : atk ? DEATH_AT : 300); break;
       case 'assemble': playAssemble(e, prev); break;
       case 'upgrade': playUpgrade(e, prev); break;
       case 'poison': sprite(rectOf(e.ref, prev), 'fx_poison', { scale: 1.6, ms: 800, filter: POISON_TINT[e.kind] }); floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + (e.adv ? ' 상급 ' : ' ') + POISON_INFO[e.kind].name, 'info'); break;
-      case 'poisonTick': later(() => { sprite(rectOf(e.ref, prev), 'fx_poison', { scale: 1.3, ms: 600, filter: POISON_TINT[e.kind] }); floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + ' -' + e.n, 'dmg'); }, POISON_KINDS.indexOf(e.kind) * 250); break;
+      case 'poisonTick': later(() => { Snd.play('poison'); sprite(rectOf(e.ref, prev), 'fx_poison', { scale: 1.3, ms: 600, filter: POISON_TINT[e.kind] }); floatText(rectOf(e.ref, prev), POISON_INFO[e.kind].icon + ' -' + e.n, 'dmg'); }, POISON_KINDS.indexOf(e.kind) * 250); break;
       case 'mutate': later(() => floatText(rectOf(e.ref, prev), '🧬 +' + e.n + '/+' + e.n, 'heal'), POISON_KINDS.indexOf(e.kind) * 250); break;
       case 'immune': floatText(rectOf(e.ref, prev), '🧚 감염 내성', 'heal'); break;
       case 'freeze': sprite(rectOf(e.ref, prev), 'fx_freeze', { scale: 1.7, ms: 750 }); floatText(rectOf(e.ref, prev), '❄ 빙결', 'info'); break;
-      case 'summon': later(() => sprite(rectOf(e.ref, prev), 'fx_summon', { scale: 1.7, ms: 520 }), 40); break;
+      case 'summon': later(() => { Snd.play('summon'); sprite(rectOf(e.ref, prev), 'fx_summon', { scale: 1.7, ms: 520 }); }, 40); break;
       case 'buff': sprite(rectOf(e.ref, prev), 'fx_buff', { rise: true, ms: 800 }); break;
       case 'grow': sprite(rectOf(e.ref, prev), 'fx_buff', { rise: true, ms: 800 }); floatText(rectOf(e.ref, prev), '🌱 성장!', 'heal'); break;
       case 'weather': banner(`${WEATHER_INFO[e.id].icon} ${WEATHER_INFO[e.id].name}!`); break;
@@ -719,6 +735,7 @@ function playEvents(evs, prev) {
       case 'steal': toast(`🧠 [${CARDS[getChar(s, e.ref)?.m?.id]?.name || '소환물'}]을(를) 빼앗았습니다!`); break;
       case 'play':
         if (CARDS[e.id].type === 'spell') sprite(rectOf('h' + e.pi, prev), 'fx_magic', { scale: 1.9, ms: 700 });
+        Snd.play(e.id === 'coin' ? 'coin' : CARDS[e.id].type === 'spell' ? 'magic' : 'card');
         if (e.pi !== App.me || App.mode === 'ai' && e.pi === 1) showPlayed(e.id, e.pi);
         break;
       case 'moonFlip':
@@ -728,9 +745,11 @@ function playEvents(evs, prev) {
         setTimeout(() => document.body.classList.remove('flash-night', 'flash-day'), 900);
         break;
       case 'heropower':
+        if (s.players[e.pi].race !== 'owl') Snd.play('magic');
         if (e.pi !== App.me) toast(`${s.players[e.pi].name}: 영웅 능력 [${RACES[s.players[e.pi].race].heroPower.name}]`);
         break;
       case 'turn':
+        Snd.play(App.mode === 'hotseat' || e.pi === App.me ? 'turn' : 'oppturn');
         banner(App.mode === 'hotseat' ? `${s.players[e.pi].name}의 턴` : (e.pi === App.me ? '내 턴!' : '상대 턴'));
         break;
       case 'burn': toast(`${who(e.pi)} 손패가 가득 차서 [${CARDS[e.id].name}]이(가) 불탔습니다`); break;
@@ -765,7 +784,7 @@ function act(a) {
     return;
   }
   const ok = applyAction(App.state, App.me, a);
-  if (!ok) { toast('지금은 할 수 없습니다.'); render(); return; }
+  if (!ok) { Snd.play('error'); toast('지금은 할 수 없습니다.'); render(); return; }
   afterAction();
 }
 
@@ -790,12 +809,13 @@ function onHand(uid) {
   if (!isMyTurn()) { render(); return toast('상대의 턴입니다.'); }
   if (App.pending && App.pending.uid === uid) return cancelSel();
   const chk = canPlayCard(s, App.me, uid);
-  if (!chk.ok) { clearSel(); render(); return toast(chk.reason); }
+  if (!chk.ok) { Snd.play('error'); clearSel(); render(); return toast(chk.reason); }
   const h = s.players[App.me].hand.find(x => x.uid === uid), c = CARDS[h.id];
   if (c.target) {
     const vt = validTargets(s, App.me, c.target);
     if (vt.length) {
       clearSel();
+      Snd.play('pick');
       App.pending = { kind: 'play', uid };
       App.targets = vt;
       render();
@@ -815,7 +835,7 @@ function onHeroPower() {
   if (!isMyTurn()) return toast('상대의 턴입니다.');
   if (App.pending && App.pending.kind === 'hero') return cancelSel();
   const chk = canHeroPower(s, App.me);
-  if (!chk.ok) return toast(chk.reason);
+  if (!chk.ok) { Snd.play('error'); return toast(chk.reason); }
   const hp = RACES[s.players[App.me].race].heroPower;
   if (hp.target) {
     clearSel();
@@ -856,6 +876,7 @@ function onRef(ref) {
       if (canAttack(c.m)) {
         clearSel();
         App.sel = c.m.uid;
+        Snd.play('pick');
         App.targets = attackTargets(s, App.me);
         $('#preview').innerHTML = '';
         render();
@@ -879,7 +900,7 @@ function onRef(ref) {
 
 $('#game').addEventListener('click', e => {
   if (!App.state) return;
-  if (e.target.closest('#endTurn')) { if (isMyTurn()) act({ type: 'end' }); return; }
+  if (e.target.closest('#endTurn')) { if (isMyTurn()) { Snd.play('end'); act({ type: 'end' }); } return; }
   if (e.target.closest('#menuBtn')) return openGameMenu();
   if (e.target.closest('#fsBtn')) return goFullscreen();
   if (TOUCH && !e.target.closest('[data-hand]') && !e.target.closest('[data-ref]') && App.inspect != null && App.inspect !== 'hp' && !e.target.closest('[data-hpower]')) { App.inspect = null; $('#preview').innerHTML = ''; render(); }
@@ -1001,7 +1022,7 @@ function runAI() {
   const step = () => {
     const s = App.state;
     if (App.mode !== 'ai' || !s || s.winner != null || s.current !== 1) { App.aiBusy = false; render(); return; }
-    let a = aiChoose(s, 1);
+    let a = aiChoose(s, 1, App.aiLevel);
     if (!applyAction(s, 1, a)) { a = { type: 'end' }; applyAction(s, 1, a); }
     render();
     if (s.winner != null) { App.aiBusy = false; return; }
@@ -1017,6 +1038,7 @@ function enterGame() {
   clearSel();
   App.lastSeq = -1;
   App.overShown = false;
+  App.recorded = false;
   closeOverlay();
   show('game');
   render();
@@ -1048,14 +1070,24 @@ function showGameOver() {
   if (!s) return;
   if (App.mode === 'arena') return showArenaGameOver();
   let title, emoji;
+  const mine = s.players[App.me], theirs = s.players[1 - App.me];
   if (s.winner === 'draw') { title = '무승부'; emoji = '🤝'; }
-  else if (App.mode === 'hotseat') { title = `${s.players[s.winner].name} 승리!`; emoji = RACES[s.players[s.winner].race].hero; }
-  else if (s.winner === App.me) { title = '승리!'; emoji = '🏆'; }
-  else { title = '패배...'; emoji = '💀'; }
+  else if (App.mode === 'hotseat') { title = `${s.players[s.winner].name} 승리!`; emoji = resultArt(s.players[s.winner].race, 'win'); }
+  else if (s.winner === App.me) { title = '얼씨구! 승리!'; emoji = resultArt(mine.race, 'win'); }
+  else { title = '아이고… 패배'; emoji = resultArt(mine.race, 'lose'); }
+  const first = !App.recorded;
+  if (first) Snd.play(s.winner === 'draw' ? 'end' : (App.mode === 'hotseat' || s.winner === App.me) ? 'win' : 'lose');
+  let statLine = '';
+  if (App.mode !== 'hotseat' && s.winner !== 'draw') {
+    if (first) recordResult(s.winner === App.me, mine.race);
+    const st = getStats(), r = st.races[mine.race] || { w: 0, l: 0 };
+    statLine = `<div class="status">${RACES[mine.race].name} 전적 ${r.w}승 ${r.l}패` + (st.streak >= 2 ? ` · 🔥 ${st.streak}연승 중` : '') + `<br>상대: ${esc(theirs.name)} (${RACES[theirs.race].name})</div>`;
+  }
+  App.recorded = true;
   const rematchBtn = App.mode === 'guest'
     ? '<button class="btn primary" id="goRe">재대결 요청</button>'
     : '<button class="btn primary" id="goRe">재대결</button>';
-  const o = overlay(`<div class="big-result">${emoji}</div><h2>${esc(title)}</h2>
+  const o = overlay(`<div class="big-result">${emoji}</div><h2>${esc(title)}</h2>${statLine}
     <div class="ov-btns">${rematchBtn}<button class="btn" id="goView">전장 보기</button><button class="btn ghost" id="goMenu">메인 메뉴</button></div>`);
   o.querySelector('#goRe').onclick = rematch;
   o.querySelector('#goView').onclick = () => {
@@ -1075,6 +1107,12 @@ function showArenaGameOver() {
   else if (s.winner === App.me) { title = round === '결승' ? '🏆 전장 우승!' : round + ' 승리! ' + (round.startsWith('8강') ? '준결승' : '결승') + ' 진출!'; emoji = round === '결승' ? '🥇' : '🎉'; }
   else { title = round + ' 패배...'; emoji = '💀'; }
   const won = !App.spectating && s.winner === App.me, lost = !App.spectating && s.winner !== App.me;
+  if (!App.spectating && s.winner !== 'draw') emoji = resultArt(s.players[App.me].race, won ? 'win' : 'lose');
+  if (!App.recorded) {
+    App.recorded = true;
+    Snd.play(App.spectating || s.winner === 'draw' ? 'end' : won ? (round === '결승' ? 'champion' : 'win') : 'lose');
+    if (!App.spectating && s.winner !== 'draw') recordResult(won, s.players[App.me].race);
+  }
   const note = won && round !== '결승' ? '다른 사람 경기가 끝나면 다음 경기가 바로 시작됩니다. (AI끼리 경기는 기다리지 않고 바로 끝냄)'
     : lost && !(v && v.practice) ? `랭크 점수는 이미 저장됐습니다. 지금 나가도 괜찮아요.` : '';
   const o = overlay('<div class="big-result">' + emoji + '</div><h2>' + esc(title) + '</h2><div class="status">' + note + '</div>' +
@@ -1108,6 +1146,7 @@ function openGameMenu() {
     ${App.mode === 'arena' ? '<button class="btn primary" id="gmBracket">🏟 대진표 보기</button>' : ''}
     ${over ? (App.mode === 'arena' ? '' : '<button class="btn primary" id="gmRe">결과 / 재대결</button>') : (App.spectating ? '' : '<button class="btn" id="gmGiveup">🏳 항복</button>')}
     <button class="btn" id="gmCodex">📖 카드 도감</button>
+    <button class="btn" id="gmSound">🔊 소리 설정</button>
     <button class="btn ghost" id="gmMenu">메인 메뉴로</button></div>`);
   o.querySelector('#gmBack').onclick = closeOverlay;
   const bb = o.querySelector('#gmBracket'); if (bb) bb.onclick = () => ArenaClient.backToBracket();
@@ -1120,6 +1159,7 @@ function openGameMenu() {
     afterAction();
   };
   o.querySelector('#gmCodex').onclick = () => showCodex(s.players[App.me].race, openGameMenu);
+  o.querySelector('#gmSound').onclick = () => showSound(openGameMenu);
   o.querySelector('#gmMenu').onclick = () => (App.mode === 'arena' ? confirmLeaveArena(openGameMenu) : toMenu());
 }
 
@@ -1237,21 +1277,116 @@ function showRules() {
     · <b>8강 4경기</b>(동시 진행) → <b>준결승</b> → <b>결승</b>. 3연승해야 우승! 탈락하면 남은 경기를 관전할 수 있습니다.<br>
     · <b>랭크 점수</b>: 1000점에서 시작. 경기마다 강한 상대를 이기면 많이 오르고, 약한 상대에게 지면 많이 떨어집니다. 우승하면 보너스 +15.<br>
     · <b>전장 연습</b>: 나 + AI 7명으로 똑같이 진행, 점수는 바뀌지 않습니다.<br>
-    · <b>연습 게임 (1:1)</b>만 종족을 자유롭게 고를 수 있고, AI는 나와 다른 종족으로 나옵니다.<br>
+    · <b>연습 게임 (1:1)</b>만 종족을 자유롭게 고를 수 있고, AI는 나와 다른 종족으로 나옵니다. AI 실력은 <b>쉬움 · 보통 · 어려움</b> 중에서 고릅니다.<br>
+    · <b>내 전적</b>: 종족별 승패와 연승 기록이 이 기기에 저장됩니다. <b>소리</b>: 배경음악과 효과음 크기는 첫 화면이나 게임 중 ⚙ 메뉴에서 바꿉니다.<br>
     (두 사람 모두 이 게임 폴더를 가지고 있어야 하고, 인터넷이 연결되어 있어야 합니다.)
     <h3>키워드</h3>${Object.entries(KEYWORD_HELP).map(([k, v]) => `<b>${k}</b>: ${v}`).join('<br>')}
     </div><button class="btn" id="ruClose">닫기</button>`);
   o.querySelector('#ruClose').onclick = closeOverlay;
 }
 
+// ───────────── 첫 판 길잡이 (한 번만) ─────────────
+function firstGameTips() {
+  try { if (localStorage.getItem('jj_tips')) return; localStorage.setItem('jj_tips', '1'); } catch (_) { return; }
+  const steps = [
+    ['🃏', '카드 내기', '아래 손패에서 <b>초록빛 카드</b>를 누르거나 전장으로 끌어다 놓으세요. 왼쪽 위 숫자가 드는 마나(💎)입니다.'],
+    ['⚔', '공격하기', '<b>초록빛으로 빛나는 내 소환물</b>을 누른 뒤 적을 누르세요. 막 나온 소환물은 다음 턴부터 공격합니다.'],
+    ['✨', '영웅 능력', '내 초상화 옆 동그라미가 <b>영웅 능력</b>입니다. 종족마다 다르고 턴마다 한 번 씁니다.'],
+    ['🏁', '이기는 법', '상대 영웅의 생명력 <b>30</b>을 먼저 0으로 만들면 승리! 다 했으면 오른쪽 <b>턴 종료</b>를 누르세요.'],
+  ];
+  let i = 0;
+  const draw = () => {
+    const [ic, t, d] = steps[i];
+    const o = overlay(`<div class="tip-icon">${ic}</div><h2>${t}</h2><p class="tip-text">${d}</p>
+      <div class="tip-dots">${steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="ov-btns"><button class="btn primary big" id="tipNext">${i < steps.length - 1 ? '다음 ▶' : '시작하기!'}</button>${i < steps.length - 1 ? '<button class="btn ghost" id="tipSkip">건너뛰기</button>' : ''}</div>`);
+    o.querySelector('#tipNext').onclick = () => { if (++i < steps.length) draw(); else closeOverlay(); };
+    const sk = o.querySelector('#tipSkip'); if (sk) sk.onclick = closeOverlay;
+  };
+  draw();
+}
+
+// ───────────── 전적 ─────────────
+const STATS_KEY = 'jj_stats';
+function getStats() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(STATS_KEY) || 'null'); } catch (_) {}
+  if (!st || typeof st !== 'object') st = {};
+  st.races = st.races || {}; st.streak = st.streak || 0; st.best = st.best || 0;
+  return st;
+}
+function recordResult(won, race) {
+  const st = getStats();
+  const r = st.races[race] || (st.races[race] = { w: 0, l: 0 });
+  if (won) { r.w++; st.streak++; st.best = Math.max(st.best, st.streak); } else { r.l++; st.streak = 0; }
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(st)); } catch (_) {}
+}
+function resultArt(race, mood) {
+  return `<div class="result-art ${mood}">${artImg('hero_' + race, RACES[race].hero)}</div>`;
+}
+function showStats() {
+  const st = getStats();
+  let W = 0, L = 0;
+  const rows = Object.values(RACES).map(r => {
+    const x = st.races[r.id] || { w: 0, l: 0 }, n = x.w + x.l;
+    W += x.w; L += x.l;
+    const pct = n ? Math.round(x.w / n * 100) : 0;
+    return `<div class="stat-row" style="--rc:${r.color}"><div class="stat-face">${artImg('hero_' + r.id, r.hero)}</div>
+      <div class="stat-name">${r.name}</div>
+      <div class="stat-bar"><i style="width:${pct}%"></i></div>
+      <div class="stat-num">${n ? `${x.w}승 ${x.l}패 · ${pct}%` : '아직 안 해 봄'}</div></div>`;
+  }).join('');
+  const all = W + L;
+  const o = overlay(`<h2>📊 내 전적</h2>
+    <div class="stat-top"><div><b>${all}</b>판</div><div><b>${W}</b>승 <b>${L}</b>패</div><div>승률 <b>${all ? Math.round(W / all * 100) : 0}%</b></div><div>최다 연승 <b>${st.best}</b></div><div>🏆 랭크 <b>${typeof getRating === 'function' ? getRating() : 1000}</b></div></div>
+    <div class="stat-list">${rows}</div>
+    <div class="status">1:1 연습, 전장 연습, 온라인 전장에서 한 판이 모두 셈에 들어갑니다. 이 기기에만 저장됩니다.</div>
+    <button class="btn" id="stClose">닫기</button>`);
+  o.querySelector('#stClose').onclick = closeOverlay;
+}
+
+// ───────────── 소리 설정 ─────────────
+function showSound(onClose) {
+  const row = (k, label) => `<div class="snd-row"><span>${label}</span>
+    <button class="btn" data-snd="${k}" data-d="-0.1">－</button>
+    <div class="snd-bar" data-bar="${k}"><i style="width:${Math.round(Snd.vol[k] * 100)}%"></i></div>
+    <button class="btn" data-snd="${k}" data-d="0.1">＋</button>
+    <button class="btn ${Snd.vol[k] > 0 ? '' : 'on'}" data-mute="${k}">${Snd.vol[k] > 0 ? '끄기' : '켜기'}</button></div>`;
+  const draw = () => {
+    const o = overlay(`<h2>🔊 소리 설정</h2>${row('bgm', '🎶 배경음악')}${row('sfx', '🥁 효과음')}
+      <div class="status">막대를 눌러도 크기를 바꿀 수 있습니다.</div><button class="btn" id="sdClose">닫기</button>`);
+    o.querySelectorAll('[data-snd]').forEach(b => { b.onclick = () => { Snd.set(b.dataset.snd, Math.round((Snd.vol[b.dataset.snd] + +b.dataset.d) * 10) / 10); draw(); if (b.dataset.snd === 'sfx') Snd.play('hit'); }; });
+    o.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { const k = b.dataset.mute; Snd.set(k, Snd.vol[k] > 0 ? 0 : (k === 'sfx' ? 0.7 : 0.45)); draw(); }; });
+    o.querySelectorAll('[data-bar]').forEach(b => { b.onclick = e => { const r = b.getBoundingClientRect(); Snd.set(b.dataset.bar, Math.round((e.clientX - r.left) / r.width * 10) / 10); draw(); if (b.dataset.bar === 'sfx') Snd.play('hit'); }; });
+    o.querySelector('#sdClose').onclick = () => { closeOverlay(); if (onClose) onClose(); };
+  };
+  draw();
+}
+// 버튼 누르는 소리
+document.addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('#endTurn')) Snd.play('click'); }, true);
+
 // ───────────── 메인 메뉴 버튼 ─────────────
+$('#btnStats').onclick = showStats;
+$('#btnSound').onclick = () => showSound();
 $('#btnCodex').onclick = () => showCodex('human');
 $('#btnRules').onclick = showRules;
 
 // 연습: 내 종족은 자유 선택, AI는 나와 다른 종족
+const AI_LEVELS = { easy: ['🐣 쉬움', '가끔 딴짓을 합니다. 처음 해 보는 분께'], normal: ['🙂 보통', '기본 실력. 전장의 AI와 같습니다'], hard: ['😈 어려움', '수를 미리 해 보고 가장 아픈 곳을 찌릅니다'] };
 $('#btnAI').onclick = () => pickRace('🤖 연습 게임 — 내 종족을 고르세요', race => {
-  const aiRace = pick(Object.keys(RACES).filter(r => r !== race));
-  startLocal('ai', [race, aiRace], [myName(), `AI ${RACES[aiRace].name}`]);
+  let last = 'normal';
+  try { last = localStorage.getItem('jj_ailevel') || 'normal'; } catch (_) {}
+  const o = overlay(`<div class="result-art pick">${artImg('hero_' + race, RACES[race].hero)}</div><h2>상대 AI 실력을 고르세요</h2>
+    <div class="level-btns">${Object.entries(AI_LEVELS).map(([k, v]) => `<button class="btn ${k === last ? 'primary' : ''}" data-lv="${k}"><b>${v[0]}</b><small>${v[1]}</small></button>`).join('')}</div>
+    <button class="btn ghost" id="lvBack">← 종족 다시 고르기</button>`);
+  o.querySelector('#lvBack').onclick = closeOverlay;
+  o.querySelectorAll('[data-lv]').forEach(b => { b.onclick = () => {
+    App.aiLevel = b.dataset.lv;
+    try { localStorage.setItem('jj_ailevel', App.aiLevel); } catch (_) {}
+    const aiRace = pick(Object.keys(RACES).filter(r => r !== race));
+    startLocal('ai', [race, aiRace], [myName(), `AI ${RACES[aiRace].name}`]);
+    firstGameTips();
+  }; });
 }, { status: '연습 게임은 원하는 종족을 자유롭게 고를 수 있습니다. AI는 다른 종족으로 나옵니다.' });
 
 // ───────────── 온라인 ─────────────

@@ -8,17 +8,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Nanum+Brush+Script&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223">
+<link rel="stylesheet" href="style.css?v=20261224">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#15121e">
+<link rel="icon" href="img/ui/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/ui/icon-180.png">
+<meta name="theme-color" content="#1a110a">
 <meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 
 <!-- 메인 메뉴 -->
 <div id="menu" class="screen">
-  <div class="title-emojis"><img src="img/art/hero_human.webp?v=20261223" alt=""><img src="img/art/hero_kobold.webp?v=20261223" alt=""><img src="img/art/hero_owl.webp?v=20261223" alt=""><img src="img/art/hero_fairy.webp?v=20261223" alt=""><img src="img/art/hero_tiger.webp?v=20261223" alt=""><img src="img/art/hero_dwarf.webp?v=20261223" alt=""></div>
+  <div class="title-emojis"><img src="img/art/hero_human.webp?v=20261224" alt=""><img src="img/art/hero_kobold.webp?v=20261224" alt=""><img src="img/art/hero_owl.webp?v=20261224" alt=""><img src="img/art/hero_fairy.webp?v=20261224" alt=""><img src="img/art/hero_tiger.webp?v=20261224" alt=""><img src="img/art/hero_dwarf.webp?v=20261224" alt=""></div>
   <h1 class="title"><span class="title-pre">얼씨구</span>엉뚱 한마당</h1>
   <p class="subtitle">돼지 · 코볼트 · 아울 · 페어리 · 호랑이 · 드워프, 온갖 종족이 한판 붙는 카드 놀이판</p>
   <label class="name-row">내 이름 <input id="nameInput" maxlength="10" placeholder="플레이어"></label>
@@ -28,8 +29,8 @@
     <button class="btn big" id="btnJoin">🔗 전장 참가 (온라인)</button>
     <button class="btn" id="btnArenaPractice">🏟 전장 연습 (나 + AI 7명)</button>
     <button class="btn" id="btnAI">🤖 연습 게임 (1:1 AI)</button>
-    <button class="btn ghost" id="btnCodex">📖 카드 도감</button>
-    <button class="btn ghost" id="btnRules">❓ 게임 방법</button>
+    <div class="menu-row"><button class="btn ghost" id="btnCodex">📖 카드 도감</button><button class="btn ghost" id="btnRules">❓ 게임 방법</button></div>
+    <div class="menu-row"><button class="btn ghost" id="btnStats">📊 내 전적</button><button class="btn ghost" id="btnSound">🔊 소리</button></div>
     <button class="btn ghost touch-only" id="btnFull">📱 전체화면 (가로로 하기)</button>
   </div>
 </div>
@@ -88,12 +89,13 @@
 <div id="rotateHint"><div class="rot-icon">📱↻</div><div>휴대폰을 <b>가로</b>로 돌려주세요</div><button class="btn primary" id="btnFull2">전체화면으로 하기</button></div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="js/cards.js?v=20261223"></script>
-<script src="js/engine.js?v=20261223"></script>
-<script src="js/ai.js?v=20261223"></script>
-<script src="js/net.js?v=20261223"></script>
-<script src="js/ui.js?v=20261223"></script>
-<script src="js/arena.js?v=20261223"></script>
-<script src="js/drag.js?v=20261223"></script>
+<script src="js/cards.js?v=20261224"></script>
+<script src="js/engine.js?v=20261224"></script>
+<script src="js/ai.js?v=20261224"></script>
+<script src="js/net.js?v=20261224"></script>
+<script src="js/sound.js?v=20261224"></script>
+<script src="js/ui.js?v=20261224"></script>
+<script src="js/arena.js?v=20261224"></script>
+<script src="js/drag.js?v=20261224"></script>
 </body>
 </html>
